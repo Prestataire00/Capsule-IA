@@ -26,6 +26,7 @@ import { QUOTE_STATUS_LABELS, type QuoteStatus } from '@/features/billing/domain
 import { ManageOnly } from '@/shared/components/auth/manage-only';
 import { DeleteEntityButton } from '@/features/corbeille/ui/delete-entity-button.client';
 import { FicheBesoinControls } from './fiche-besoin-controls.client';
+import { PerdueControls } from './perdue-controls.client';
 import { BoutonEcrire, EcrireAuClient } from '@/features/emails/ecrire.client';
 import { expediteurDeLOrganisme } from '@/shared/lib/email/expediteur-organisme';
 import { filDesEchanges, type EmailJournal, type Suivi } from '@/features/prospect/fil-echanges';
@@ -80,6 +81,8 @@ type Prospect = {
   company_batch_id: string | null;
   validation_status: 'pending_validation' | 'validated' | 'rejected';
   validation_rejected_reason: string | null;
+  lost_at: string | null;
+  lost_reason: string | null;
   documents: ProspectDoc[] | null;
   needs_analysis: NeedsAnalysis | null;
   /** « Note interne » du formulaire : contexte, contraintes, interlocuteur. */
@@ -154,6 +157,8 @@ const EVENT_LABELS: Record<string, string> = {
   programme_depose: 'Programme déposé',
   proposition_generee: 'Proposition rédigée',
   proposition_acceptee: 'Proposition acceptée — devis signé',
+  demande_perdue: 'Demande perdue',
+  demande_rouverte: 'Demande rouverte',
 };
 
 function admin() {
@@ -229,7 +234,7 @@ export default async function ProspectDetailPage({
     .schema('app')
     .from('prospects' as never)
     .select(
-      'id, organization_id, first_name, last_name, email, phone, situation, company_name, company_siret, convention_collective, funder_kinds, funder_kind, company_batch_id, validation_status, validation_rejected_reason, documents, needs_analysis, message, formation_id, custom_formation_title, custom_formation_hours, custom_formation_price_cents, custom_formation_price_mode, employees_to_train, preferred_modality, preferred_start_date, created_at, source',
+      'id, organization_id, first_name, last_name, email, phone, situation, company_name, company_siret, convention_collective, funder_kinds, funder_kind, company_batch_id, validation_status, validation_rejected_reason, lost_at, lost_reason, documents, needs_analysis, message, formation_id, custom_formation_title, custom_formation_hours, custom_formation_price_cents, custom_formation_price_mode, employees_to_train, preferred_modality, preferred_start_date, created_at, source',
     )
     .eq('id', params.id)
     .is('deleted_at', null)
@@ -465,9 +470,16 @@ export default async function ProspectDetailPage({
 
   // « Prochaine action » : ce qu'il faut faire maintenant, déduit de l'état réel
   // de la demande — pas une liste d'actions possibles.
+  const perdue = prospect.lost_at !== null && !convertedDossierId;
   const nextAction: { title: string; why: string } = (() => {
     if (convertedDossierId) {
       return { title: 'Client', why: 'La proposition a été acceptée : la demande est devenue un dossier.' };
+    }
+    if (perdue) {
+      return {
+        title: 'Demande perdue',
+        why: `${prospect.lost_reason?.trim() || 'Sans suite.'} Marquée le ${new Date(prospect.lost_at ?? '').toLocaleDateString('fr-FR')}. Rouvrez-la si le prospect revient.`,
+      };
     }
     if (prospect.validation_status === 'rejected') {
       return {
@@ -521,6 +533,7 @@ export default async function ProspectDetailPage({
               <h1 className="text-[30px] leading-none font-extrabold text-zinc-900 dark:text-zinc-100 truncate">
                 {prospect.first_name} {prospect.last_name}
               </h1>
+              {perdue && <StatusPill tone="danger">Perdue</StatusPill>}
               <StatusPill
                 tone={
                   prospect.validation_status === 'validated'
@@ -541,6 +554,11 @@ export default async function ProspectDetailPage({
                   erreur de saisie. Suppression réversible — elle rejoint la
                   corbeille, comme toutes les autres entités. */}
               <span className="ml-auto shrink-0 flex items-center gap-2">
+                {!convertedDossierId && (
+                  <ManageOnly section="crm">
+                    <PerdueControls prospectId={prospect.id} perdue={perdue} />
+                  </ManageOnly>
+                )}
                 <ManageOnly section="crm">
                   <Link
                     href={`/prospects/${params.id}/modifier`}
@@ -577,7 +595,7 @@ export default async function ProspectDetailPage({
             >
               Programmer un RDV
             </Link>
-            {prospect.validation_status !== 'rejected' && !convertedDossierId && <ConvertButton prospectId={prospect.id} />}
+            {prospect.validation_status !== 'rejected' && !convertedDossierId && !perdue && <ConvertButton prospectId={prospect.id} />}
           </div>
         </div>
       </div>
@@ -833,7 +851,7 @@ export default async function ProspectDetailPage({
               >
                 Ouvrir le dossier
               </Link>
-            ) : prospect.validation_status === 'validated' ? (
+            ) : perdue ? null : prospect.validation_status === 'validated' ? (
               <ConvertButton prospectId={prospect.id} variant="primary" />
             ) : (
               <a

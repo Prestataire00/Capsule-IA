@@ -7,6 +7,7 @@ import { supabaseAdmin } from '@/shared/lib/supabase/admin';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { requiredDocs } from '@/features/prospect/funding';
 import { can } from '@/shared/lib/auth/permissions';
+import { marquerPerdueSchema, rouvrirSchema } from './perdue-schema';
 
 const ADMIN_ROLES = ['owner', 'admin', 'gestionnaire'] as const;
 
@@ -308,3 +309,81 @@ export const addProspectNote = authActionClient
     revalidatePath(`/prospects/${parsedInput.prospectId}`);
     return { ok: true as const };
   });
+
+// ── Demande perdue ───────────────────────────────────────────────────────────
+// Le prospect ne donne pas suite : la demande sort du pipeline sans être
+// supprimée, et se rouvre s'il revient. Même garde que les notes : le
+// commercial gère ses demandes.
+
+async function resolveCrmManagerOrgId(userId: string): Promise<string | null> {
+  const admin = (supabaseAdmin() as unknown as SupabaseClient);
+  const { data: member } = await admin
+    .schema('app')
+    .from('members')
+    .select('organization_id, role')
+    .eq('user_id', userId)
+    .is('deleted_at', null)
+    .order('is_default_org', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const m = member as { organization_id: string; role: string } | null;
+  if (!m?.organization_id || can(m.role, 'crm') !== 'manage') return null;
+  return m.organization_id;
+}
+
+async function setPerdue(
+  userId: string,
+  prospectId: string,
+  lost: { at: string; reason: string | null } | null,
+) {
+  const orgId = await resolveCrmManagerOrgId(userId);
+  if (!orgId) return { ok: false as const, error: 'forbidden' as const };
+  const prospect = await loadProspect(prospectId);
+  if (!prospect || prospect.organization_id !== orgId) {
+    return { ok: false as const, error: 'not_found' as const };
+  }
+  const admin = (supabaseAdmin() as unknown as SupabaseClient);
+  const { data: conv } = await admin
+    .schema('app')
+    .from('prospects')
+    .select('converted_dossier_id')
+    .eq('id', prospectId)
+    .maybeSingle();
+  if ((conv as { converted_dossier_id: string | null } | null)?.converted_dossier_id) {
+    return { ok: false as const, error: 'already_converted' as const };
+  }
+
+  const { error } = await admin
+    .schema('app')
+    .from('prospects')
+    .update({ lost_at: lost?.at ?? null, lost_reason: lost?.reason ?? null } as never)
+    .eq('id', prospectId)
+    .eq('organization_id', orgId);
+  if (error) throw new Error(`prospects.update lost: ${error.message}`);
+
+  await recordEvent(
+    orgId,
+    prospectId,
+    lost ? 'demande_perdue' : 'demande_rouverte',
+    userId,
+    lost?.reason ? { reason: lost.reason } : {},
+  );
+  revalidatePath(`/prospects/${prospectId}`);
+  revalidatePath('/prospects');
+  return { ok: true as const };
+}
+
+export const marquerDemandePerdue = authActionClient
+  .schema(marquerPerdueSchema)
+  .action(async ({ parsedInput, ctx }) =>
+    setPerdue(ctx.userId as unknown as string, parsedInput.prospectId, {
+      at: new Date().toISOString(),
+      reason: parsedInput.reason?.trim() || null,
+    }),
+  );
+
+export const rouvrirDemande = authActionClient
+  .schema(rouvrirSchema)
+  .action(async ({ parsedInput, ctx }) =>
+    setPerdue(ctx.userId as unknown as string, parsedInput.prospectId, null),
+  );

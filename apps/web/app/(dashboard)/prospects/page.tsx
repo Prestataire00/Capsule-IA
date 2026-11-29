@@ -4,7 +4,7 @@
 
 import Link from 'next/link';
 import { createClient } from '@supabase/supabase-js';
-import { Inbox, UserPlus, FolderCheck, ClipboardCheck, ArrowUpRight, Eye, FolderOpen, Building2, Plus } from 'lucide-react';
+import { Inbox, UserPlus, FolderCheck, ClipboardCheck, ArrowUpRight, Eye, FolderOpen, Building2, Plus, XCircle } from 'lucide-react';
 import { env } from '@/env.mjs';
 import { supabaseServer } from '@/shared/lib/supabase/server';
 import { SectionLabel } from '@/shared/ui/section-label';
@@ -31,6 +31,8 @@ type ProspectRow = {
   created_at: string;
   converted_dossier_id: string | null;
   anonymized_at: string | null;
+  lost_at: string | null;
+  lost_reason: string | null;
 };
 
 const dateFmt = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -48,7 +50,7 @@ async function loadProspects(): Promise<ProspectRow[]> {
     .schema('app')
     .from('prospects' as never)
     .select(
-      'id, organization_id, first_name, last_name, email, company_name, funder_kind, status, validation_status, created_at, converted_dossier_id, anonymized_at',
+      'id, organization_id, first_name, last_name, email, company_name, funder_kind, status, validation_status, created_at, converted_dossier_id, anonymized_at, lost_at, lost_reason',
     )
     .is('deleted_at', null)
     .order('created_at', { ascending: false });
@@ -69,15 +71,20 @@ function avatarTone(name: string): string {
   return AVATARS[h] ?? AVATARS[0];
 }
 
-export default async function ProspectsPage() {
+export default async function ProspectsPage({ searchParams }: { searchParams: { vue?: string } }) {
   await requireAccess('crm');
-  const prospects = await loadProspects();
+  const all = await loadProspects();
 
-  const toValidate = prospects.filter((p) => p.validation_status === 'pending_validation' && !p.converted_dossier_id);
-  const toConvert = prospects.filter(
-    (p) => p.validation_status === 'validated' && !p.converted_dossier_id && p.status !== 'archived',
+  const estPerdue = (p: ProspectRow) => p.lost_at !== null && !p.converted_dossier_id;
+  const lost = all.filter(estPerdue);
+  const vuePerdues = searchParams.vue === 'perdues';
+  const prospects = vuePerdues ? lost : all.filter((p) => !estPerdue(p));
+
+  const toValidate = all.filter((p) => p.validation_status === 'pending_validation' && !p.converted_dossier_id && !estPerdue(p));
+  const toConvert = all.filter(
+    (p) => p.validation_status === 'validated' && !p.converted_dossier_id && p.status !== 'archived' && !estPerdue(p),
   );
-  const converted = prospects.filter((p) => p.converted_dossier_id);
+  const converted = all.filter((p) => p.converted_dossier_id);
 
   const sb = supabaseServer();
   const { data: auth } = await sb.auth.getUser();
@@ -103,7 +110,7 @@ export default async function ProspectsPage() {
         <h1 className="text-[30px] leading-none font-extrabold text-zinc-900 dark:text-zinc-100">Demandes &amp; pré-inscriptions</h1>
         <p className="text-[13px] text-zinc-500 dark:text-zinc-400 mt-3 max-w-2xl">
           <span className="tabular-nums">
-            {prospects.length} demande{prospects.length > 1 ? 's' : ''}
+            {all.length - lost.length} demande{all.length - lost.length > 1 ? 's' : ''} en cours
           </span>
           {' · '}Une demande reste un prospect tant que la proposition n’est pas acceptée. Acceptée, elle se{' '}
           <span className="font-semibold text-zinc-700 dark:text-zinc-300">convertit en client</span> : le dossier s’ouvre.
@@ -118,11 +125,30 @@ export default async function ProspectsPage() {
         </Link>
       </header>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-7">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-7">
         <KpiCard icon={ClipboardCheck} label="À valider (pièces)" value={toValidate.length} accent="amber" />
         <KpiCard icon={UserPlus} label="Proposition en cours" value={toConvert.length} accent="rose" />
         <KpiCard icon={FolderCheck} label="Devenues clientes" value={converted.length} accent="emerald" />
+        <KpiCard
+          icon={XCircle}
+          label="Perdues"
+          value={lost.length}
+          accent="rose"
+          href={vuePerdues ? '/prospects' : '/prospects?vue=perdues'}
+          hint={vuePerdues ? 'Revenir aux demandes en cours' : 'Sans suite — voir la liste'}
+        />
       </div>
+
+      {vuePerdues && (
+        <div className="mb-4 flex items-center justify-between gap-3 text-[13px]">
+          <p className="text-zinc-600 dark:text-zinc-400">
+            Demandes perdues : le prospect n’a pas donné suite. Ouvrez-en une pour la rouvrir.
+          </p>
+          <Link href="/prospects" className="text-orange-600 dark:text-orange-400 hover:underline shrink-0">
+            ← Demandes en cours
+          </Link>
+        </div>
+      )}
 
       <div className="bg-white dark:bg-zinc-900 border border-zinc-200/70 dark:border-zinc-800 rounded-xl shadow-sm overflow-x-auto">
         <div className="min-w-[1000px]">
@@ -141,12 +167,12 @@ export default async function ProspectsPage() {
               <span className="mx-auto mb-3 w-12 h-12 rounded-xl grid place-items-center bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
                 <Inbox className="h-6 w-6" />
               </span>
-              <p className="text-[13px] text-zinc-400">Aucune demande pour le moment.</p>
+              <p className="text-[13px] text-zinc-400">{vuePerdues ? 'Aucune demande perdue.' : 'Aucune demande pour le moment.'}</p>
             </div>
           ) : (
             <ul className="divide-y divide-zinc-100 dark:divide-zinc-800/80">
               {prospects.map((p) => {
-                const pendingValidation = p.validation_status === 'pending_validation' && !p.converted_dossier_id;
+                const pendingValidation = p.validation_status === 'pending_validation' && !p.converted_dossier_id && !p.lost_at;
                 const name = `${p.first_name} ${p.last_name}`;
                 return (
                   <li
@@ -190,6 +216,10 @@ export default async function ProspectsPage() {
                     <div>
                       {p.converted_dossier_id ? (
                         <StatusPill tone="success">client</StatusPill>
+                      ) : p.lost_at ? (
+                        <span title={p.lost_reason ?? undefined}>
+                          <StatusPill tone="danger">perdue</StatusPill>
+                        </span>
                       ) : pendingValidation ? (
                         <StatusPill tone="warning">pièces à valider</StatusPill>
                       ) : p.validation_status === 'rejected' ? (
@@ -227,7 +257,7 @@ export default async function ProspectsPage() {
                             <FolderOpen className="h-4 w-4" />
                           </a>
                         ) : (
-                          p.validation_status !== 'rejected' && <ConvertButton prospectId={p.id} />
+                          p.validation_status !== 'rejected' && !p.lost_at && <ConvertButton prospectId={p.id} />
                         )}
                         <ManageOnly section="crm">
                           <DeleteEntityButton entite="demande" id={p.id} nom={name} article="cette demande" />
