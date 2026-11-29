@@ -9,6 +9,8 @@ import { canAccessDossier } from '@/features/documents/guard-dossier-access';
 import { computeDossierAttendanceRate } from '@/features/attendance/attendance-rate';
 import { acquisDeLApprenant, acquisDesObjectifs } from '@/features/documents/acquis-objectifs';
 import { resultatDe } from '@/features/dossier/resultat/resultat';
+import { buildLearnerDocument } from '@/features/documents/learner-documents';
+import { archiverDocument } from '@/features/documents/archiver-automatiquement';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,11 +31,24 @@ function composeAddress(addr: AddressJson | null | undefined): string | null {
   return parts.length ? parts.join(', ') : null;
 }
 
-export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
   if (!(await canAccessDossier(params.id))) {
     return NextResponse.json({ error: 'forbidden' }, { status: 403 });
   }
   const sb = admin();
+
+  // Un stagiaire précis d'un dossier de groupe (29/11/2026) : sa propre
+  // attestation, archivée à part.
+  const learnerId = req.nextUrl.searchParams.get('learnerId');
+  if (learnerId && /^[0-9a-f-]{36}$/i.test(learnerId)) {
+    const built = await buildLearnerDocument(sb as never, { type: 'attestation_fin', dossierId: params.id, sessionId: '', learnerId });
+    if (!built) return NextResponse.json({ error: 'learner_not_in_dossier' }, { status: 404 });
+    const archive = await archiverDocument(sb as never, { type: 'attestation_fin', dossierId: params.id, sessionId: '', learnerId });
+    if (!archive.ok) console.error('[attestation] archivage impossible', params.id, learnerId, archive.raison);
+    return new NextResponse(Buffer.from(built.bytes), {
+      headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="${built.filename}"`, 'Cache-Control': 'no-store' },
+    });
+  }
 
   const { data: dossierData, error: dossierErr } = await sb
     .schema('app')

@@ -30,7 +30,7 @@ export type AttestationAAnnoncer = {
 /** Archive l'attestation du dossier et la rend visible dans l'espace entreprise. */
 export async function deposerAttestation(
   sb: Sb,
-  args: { type: 'attestation_entree' | 'attestation_fin'; dossierId: string; sessionId: string },
+  args: { type: 'attestation_entree' | 'attestation_fin'; dossierId: string; sessionId: string; learnerId?: string | null },
 ): Promise<string | null> {
   const r = await archiverDocument(sb, args);
   if (!r.ok) return null;

@@ -71,7 +71,8 @@ describe('archivage automatique des pièces', () => {
   });
 
   it('l’archivage est idempotent : repasser ne crée pas de doublon', () => {
-    expect(ARCHIVE).toContain('sourceKey: `${args.type}:${args.dossierId}:${args.sessionId}`');
+    // Une clé par document — et par stagiaire dans un dossier de groupe.
+    expect(ARCHIVE).toContain("sourceKey: `${args.type}:${args.dossierId}:${args.sessionId}${args.learnerId ? `:${args.learnerId}` : ''}`");
   });
 
   it('l’archivage ne fait jamais échouer un envoi', () => {

@@ -340,6 +340,25 @@ async function runDossierEnd(): Promise<{ candidates: number; satisfactionSent: 
             formation: formationTitle,
             documentId,
           });
+        // Dossier de groupe : chaque autre stagiaire a sa propre attestation (29/11/2026).
+        const { data: membres } = await sb
+          .schema('app')
+          .from('dossier_learners' as never)
+          .select('learner_id, learner:learners(first_name, last_name)')
+          .eq('dossier_id' as never, d.id as never);
+        for (const m of (membres ?? []) as unknown as Array<{ learner_id: string; learner: { first_name: string; last_name: string | null } | null }>) {
+          if (m.learner_id === d.learner_id) continue;
+          const docMembre = await deposerAttestation(sb as never, { type: 'attestation_fin', dossierId: d.id, sessionId: '', learnerId: m.learner_id });
+          if (!docMembre) errors.push(`attestation ${d.id}/${m.learner_id}: archivage impossible`);
+          else
+            finAAnnoncer.push({
+              dossierId: d.id,
+              organizationId: d.organization_id,
+              stagiaire: `${m.learner?.first_name ?? ''} ${m.learner?.last_name ?? ''}`.trim() || 'Stagiaire',
+              formation: formationTitle,
+              documentId: docMembre,
+            });
+        }
       }
     } catch (e) {
       errors.push(`certificate ${d.id}: ${(e as Error).message}`);

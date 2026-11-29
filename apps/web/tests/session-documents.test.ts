@@ -33,7 +33,10 @@ describe('catalogue des documents du stagiaire', () => {
   });
 
   it('le taux de présence n’entre que dans l’attestation de fin', () => {
-    expect(src).toContain("variant === 'fin' ? await computeDossierAttendanceRate");
+    expect(src).toContain("if (variant === 'fin') {");
+    expect(src).toContain('computeDossierAttendanceRate(sb as never, dossierId)');
+    // Le stagiaire d'un dossier de groupe a son propre taux.
+    expect(src).toContain("rpc('assiduite_apprenant'");
   });
 });
 

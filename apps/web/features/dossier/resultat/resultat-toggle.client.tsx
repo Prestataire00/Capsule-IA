@@ -74,6 +74,15 @@ export function ResultatToggle({
         {bouton('echec')}
       </span>
       {erreur && <span className="text-[11px] text-red-600 dark:text-red-400">{erreur}</span>}
+      {/* Son attestation de fin, avec ses acquis et son résultat (29/11/2026). */}
+      <a
+        href={`/api/dossiers/${dossierId}/attestation.pdf?learnerId=${learnerId}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="text-[11px] text-purple-700 dark:text-purple-300 hover:underline"
+      >
+        Attestation de fin
+      </a>
     </span>
   );
 }

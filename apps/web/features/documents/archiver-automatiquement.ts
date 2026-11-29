@@ -33,7 +33,7 @@ export type ArchivageResultat =
 
 export async function archiverDocument(
   sb: Client,
-  args: { type: LearnerDocumentType; dossierId: string; sessionId: string },
+  args: { type: LearnerDocumentType; dossierId: string; sessionId: string; learnerId?: string | null },
 ): Promise<ArchivageResultat> {
   try {
     const built = await buildLearnerDocument(sb, args);
@@ -46,9 +46,10 @@ export async function archiverDocument(
       title: built.title,
       bytes: built.bytes,
       generationInput: built.generationInput,
-      sourceKey: `${args.type}:${args.dossierId}:${args.sessionId}`,
-      sourceUrl: learnerDocumentUrl(args.type, args.dossierId, args.sessionId),
-      metadata: { session_id: args.sessionId, archive_automatique: true },
+      // Un document par stagiaire dans un dossier de groupe (29/11/2026).
+      sourceKey: `${args.type}:${args.dossierId}:${args.sessionId}${args.learnerId ? `:${args.learnerId}` : ''}`,
+      sourceUrl: learnerDocumentUrl(args.type, args.dossierId, args.sessionId, args.learnerId),
+      metadata: { session_id: args.sessionId, archive_automatique: true, ...(args.learnerId ? { learner_id: args.learnerId } : {}) },
     });
     return { ok: true, documentId: persisted.documentId };
   } catch (e) {
