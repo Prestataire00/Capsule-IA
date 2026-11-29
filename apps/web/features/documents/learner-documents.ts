@@ -358,7 +358,7 @@ export async function buildLearnerDocument(
   }
 
   if (args.type === 'certificat') {
-    const built = await buildCertificatPdf(sb as never, args.dossierId);
+    const built = await buildCertificatPdf(sb as never, args.dossierId, { learnerId: args.learnerId ?? null });
     if (!built) return null;
     return {
       bytes: built.bytes,

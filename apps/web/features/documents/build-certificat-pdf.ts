@@ -32,7 +32,8 @@ export type BuiltCertificat = {
 export async function buildCertificatPdf(
   sb: SupabaseClient,
   dossierId: string,
-  opts: { persist?: boolean } = {},
+  /** `learnerId` : un stagiaire d'un dossier de groupe (29/11/2026) ; sans lui, le titulaire. */
+  opts: { persist?: boolean; learnerId?: string | null } = {},
 ): Promise<BuiltCertificat | null> {
   const { data: dossierData } = await sb
     .schema('app')
@@ -54,9 +55,26 @@ export async function buildCertificatPdf(
     total_hours: number;
     modality: string;
     organization_id: string;
+    learner_id: string | null;
     learner: { first_name: string; last_name: string; email: string; birth_date: string | null } | null;
     formation: { title: string } | null;
   };
+
+  // Un membre du dossier de groupe : son identité et ses propres heures.
+  const cible = opts.learnerId && opts.learnerId !== d.learner_id ? opts.learnerId : null;
+  let personne = d.learner;
+  let heuresMembre: { dispensees: number; suivies: number; taux: number } | null = null;
+  if (cible) {
+    const [{ data: membre }, { data: lien }, { data: a }] = await Promise.all([
+      sb.schema('app').from('learners').select('first_name, last_name, email, birth_date').eq('id', cible).maybeSingle(),
+      sb.schema('app').from('dossier_learners' as never).select('learner_id').eq('dossier_id' as never, dossierId as never).eq('learner_id' as never, cible as never).maybeSingle(),
+      sb.schema('app').rpc('assiduite_apprenant' as never, { p_dossier_id: dossierId, p_learner_id: cible } as never),
+    ]);
+    if (!membre || !lien) return null;
+    personne = membre as typeof d.learner;
+    const ligne = (Array.isArray(a) ? a[0] : a) as { heures_dispensees: number | string; heures_suivies: number | string; taux: number | string } | null;
+    heuresMembre = ligne ? { dispensees: Number(ligne.heures_dispensees), suivies: Number(ligne.heures_suivies), taux: Number(ligne.taux) } : null;
+  }
 
   const { data: orgData } = await sb
     .schema('app')
@@ -86,8 +104,14 @@ export async function buildCertificatPdf(
 
   const plannedHours = hours?.hours_planned ?? d.total_hours;
   // Sans aucune séance dispensée (organisme qui n'émarge pas dans Capsule), la durée prévue.
-  const deliveredHours = hours && Number(hours.hours_delivered) > 0 ? Number(hours.hours_attended) : d.total_hours;
-  const attendanceRate = hours?.attendance_rate ?? (await computeDossierAttendanceRate(sb, dossierId));
+  const deliveredHours = heuresMembre
+    ? heuresMembre.dispensees > 0
+      ? heuresMembre.suivies
+      : d.total_hours
+    : hours && Number(hours.hours_delivered) > 0
+      ? Number(hours.hours_attended)
+      : d.total_hours;
+  const attendanceRate = heuresMembre ? heuresMembre.taux : (hours?.attendance_rate ?? (await computeDossierAttendanceRate(sb, dossierId)));
 
   const branding = await loadOrgBranding(sb as never, d.organization_id);
 
@@ -109,10 +133,10 @@ export async function buildCertificatPdf(
     representativeTitle: branding.representativeTitle,
     place: org?.address?.city ?? null,
     learner: {
-      firstName: d.learner?.first_name ?? '—',
-      lastName: d.learner?.last_name ?? '—',
-      email: d.learner?.email ?? '—',
-      birthDate: d.learner?.birth_date ?? null,
+      firstName: personne?.first_name ?? '—',
+      lastName: personne?.last_name ?? '—',
+      email: personne?.email ?? '—',
+      birthDate: personne?.birth_date ?? null,
     },
     formation: {
       title: d.formation?.title ?? '—',
@@ -137,12 +161,12 @@ export async function buildCertificatPdf(
         organizationId: d.organization_id,
         dossierId,
         kind: 'certificat_realisation',
-        title: 'Certificat de réalisation',
+        title: cible ? `Certificat de réalisation — ${`${personne?.first_name ?? ''} ${personne?.last_name ?? ''}`.trim()}` : 'Certificat de réalisation',
         bytes,
         generationInput: input,
         // Document vivant : les heures réalisées évoluent jusqu'à la clôture.
-        sourceKey: `certificat:${dossierId}`,
-        sourceUrl: `/api/dossiers/${dossierId}/certificat.pdf`,
+        sourceKey: cible ? `certificat:${dossierId}:${cible}` : `certificat:${dossierId}`,
+        sourceUrl: `/api/dossiers/${dossierId}/certificat.pdf${cible ? `?learnerId=${cible}` : ''}`,
       });
     } catch (e) {
       console.error('[certificat] persist failed', e);
@@ -153,7 +177,7 @@ export async function buildCertificatPdf(
     bytes,
     reference: d.reference,
     organizationId: d.organization_id,
-    learnerName: `${d.learner?.first_name ?? ''} ${d.learner?.last_name ?? ''}`.trim(),
+    learnerName: `${personne?.first_name ?? ''} ${personne?.last_name ?? ''}`.trim(),
     formationTitle: d.formation?.title ?? 'Formation',
   };
 }

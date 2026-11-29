@@ -28,6 +28,8 @@ const GENERATORS = [
   { kind: 'programme', label: 'Programme (PDF)', route: 'programme.pdf' },
   { kind: 'attestation_fin', label: 'Attestation de fin (PDF)', route: 'attestation.pdf' },
   { kind: 'certificat_realisation', label: 'Certificat de réalisation (PDF)', route: 'certificat.pdf' },
+  // En un clic, pour chaque stagiaire (dossier de groupe compris) : attestation + certificat.
+  { kind: 'documents_de_fin', label: 'Attestations + certificats — tous les stagiaires', route: 'documents-de-fin.pdf' },
 ] as const;
 
 const KIND_TO_ROUTE: Record<string, string> = {

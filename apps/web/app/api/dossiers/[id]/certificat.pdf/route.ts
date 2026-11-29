@@ -11,12 +11,17 @@ const admin = () =>
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
   if (!(await canAccessDossier(params.id))) {
     return NextResponse.json({ error: 'forbidden' }, { status: 403 });
   }
 
-  const built = await buildCertificatPdf(admin(), params.id, { persist: true });
+  // Un stagiaire précis d'un dossier de groupe : son propre certificat.
+  const learnerId = req.nextUrl.searchParams.get('learnerId');
+  const built = await buildCertificatPdf(admin(), params.id, {
+    persist: true,
+    ...(learnerId && /^[0-9a-f-]{36}$/i.test(learnerId) ? { learnerId } : {}),
+  });
   if (!built) return NextResponse.json({ error: 'dossier_not_found' }, { status: 404 });
 
   return new NextResponse(new Uint8Array(built.bytes), {
