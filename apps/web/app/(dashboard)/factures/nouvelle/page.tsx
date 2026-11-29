@@ -33,9 +33,9 @@ const ERROR_MESSAGES: Record<string, string> = {
   unknown_payer: 'Ce payeur n’est pas rattaché au dossier.',
   funder_refused: 'Ce financeur a refusé la prise en charge — facturation impossible.',
   exceeds_payer_allocation:
-    'Le montant dépasse ce qu’il reste à facturer pour ce payeur (anti-double-facturation).',
+    'Le montant dépasse ce qu’il reste à facturer pour ce payeur (anti-double-facturation). Si un brouillon existe déjà, corrigez-le plutôt (crayon dans Factures).',
   exceeds_dossier_total:
-    'Le montant ferait dépasser le total du dossier (anti-double-facturation).',
+    'Le montant ferait dépasser le total du dossier (anti-double-facturation). Un brouillon occupe sans doute déjà ce montant : corrigez son payeur ou son montant (crayon dans Factures) au lieu d’en créer un second.',
 };
 
 function formatEuros(cents: number): string {

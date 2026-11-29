@@ -7,6 +7,7 @@ import { sendInvoiceByEmail, sendPaymentReminder } from './actions';
 import { PaymentButton } from './payment-button.client';
 import { CreditNoteButton } from './credit-note-button.client';
 import { DeleteInvoiceButton } from './delete-invoice-button.client';
+import { ModifierBrouillonButton } from './modifier-brouillon.client';
 
 type SendState =
   | { status: 'idle' }
@@ -97,6 +98,9 @@ export function InvoiceActions({
           <FileText className="w-3 h-3" />
         </Link>
       )}
+
+      {/* Un brouillon se corrige (payeur, montant…) avant d'être envoyé. */}
+      {kind !== 'credit_note' && status === 'draft' && <ModifierBrouillonButton invoiceId={invoiceId} />}
 
       {kind !== 'credit_note' && status && REMINDABLE.has(status) && remainingCents != null && remainingCents > 0 && (
         <PaymentButton invoiceId={invoiceId} remainingCents={remainingCents} />
