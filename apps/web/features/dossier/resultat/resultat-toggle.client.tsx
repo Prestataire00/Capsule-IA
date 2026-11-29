@@ -13,12 +13,15 @@ export function ResultatToggle({
   sessionId,
   initial,
   modifiable,
+  avecAttestation = true,
 }: {
   dossierId: string;
   learnerId: string;
   sessionId?: string;
   initial: Resultat | null;
   modifiable: boolean;
+  /** Le lien vers l'attestation (route de l'équipe) : masqué dans l'espace formateur. */
+  avecAttestation?: boolean;
 }) {
   const router = useRouter();
   const [valeur, setValeur] = useState<Resultat | null>(initial);
@@ -75,6 +78,7 @@ export function ResultatToggle({
       </span>
       {erreur && <span className="text-[11px] text-red-600 dark:text-red-400">{erreur}</span>}
       {/* Son attestation de fin, avec ses acquis et son résultat (29/11/2026). */}
+      {avecAttestation && (
       <a
         href={`/api/dossiers/${dossierId}/attestation.pdf?learnerId=${learnerId}`}
         target="_blank"
@@ -83,6 +87,7 @@ export function ResultatToggle({
       >
         Attestation de fin
       </a>
+      )}
     </span>
   );
 }

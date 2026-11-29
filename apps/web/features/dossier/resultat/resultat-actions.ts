@@ -5,7 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { getCurrentMember } from '@/shared/lib/auth/current-member';
 import { can } from '@/shared/lib/auth/permissions';
 import { supabaseAdmin } from '@/shared/lib/supabase/admin';
-import { requireMyTrainerDossier } from '@/features/trainer-space/my-dossiers';
+import { formateurPeutEvaluer } from '@/features/sessions/formateur-de-la-seance';
 import { RESULTATS } from './resultat';
 
 const Schema = z.object({
@@ -26,7 +26,7 @@ export async function enregistrerResultat(brut: z.input<typeof Schema>): Promise
   if (!p.success) return { ok: false, error: 'Saisie invalide.' };
   const me = await getCurrentMember();
   const parLEquipe = Boolean(me && can(me.role, 'dossiers') === 'manage');
-  if (!parLEquipe && !(await requireMyTrainerDossier(p.data.dossierId)).ok) return { ok: false, error: 'Vous ne pouvez pas modifier ce dossier.' };
+  if (!parLEquipe && !(await formateurPeutEvaluer(p.data.dossierId, p.data.sessionId))) return { ok: false, error: 'Vous ne pouvez pas modifier ce dossier.' };
 
   const admin = supabaseAdmin();
   const { data } = await admin.schema('app').from('dossiers').select('organization_id, resultats' as never).eq('id', p.data.dossierId).maybeSingle();

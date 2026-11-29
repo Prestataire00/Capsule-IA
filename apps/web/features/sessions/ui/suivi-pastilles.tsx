@@ -40,6 +40,7 @@ export function SuiviPastilles({
   nom,
   modeles,
   gerer,
+  lienReponses = true,
 }: {
   suivi: SuiviStagiaire;
   avecAcquis: boolean;
@@ -47,6 +48,8 @@ export function SuiviPastilles({
   nom: string;
   modeles: Record<QuestionnaireSuivi, string | null>;
   gerer: boolean;
+  /** Le lien vers la réponse mène au CRM : masqué dans l'espace formateur. */
+  lienReponses?: boolean;
 }) {
   const router = useRouter();
   const { executeAsync } = useAction(envoyerQuestionnaireApprenant);
@@ -148,7 +151,7 @@ export function SuiviPastilles({
                     : 'Pas encore envoyé'}
             </span>
             <span className="ml-auto flex items-center gap-2">
-              {detail?.reponseId && (
+              {lienReponses && detail?.reponseId && (
                 <Link
                   href={`/questionnaires/reponse/${detail.reponseId}`}
                   className="h-7 px-2.5 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-[12px] text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 inline-flex items-center gap-1"

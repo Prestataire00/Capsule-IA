@@ -16,6 +16,12 @@ import { loadSessionContacts, type Contact } from '@/features/trainer-space/sess
 import { VisioForm } from './visio-form.client';
 import { LienVisio } from '@/shared/ui/lien-visio.client';
 import { SeanceNav } from './_components/seance-nav';
+import { stagiairesDeLaSeance } from '@/features/questionnaire/stagiaires-de-seance';
+import { loadSuiviStagiaires } from '@/features/sessions/suivi-stagiaires';
+import { chargerEvaluations } from '@/features/sessions/evaluations-stagiaires';
+import { SuiviPastilles } from '@/features/sessions/ui/suivi-pastilles';
+import { AcquisDuStagiaire } from '@/features/documents/acquis/acquis-du-stagiaire.client';
+import { ResultatToggle } from '@/features/dossier/resultat/resultat-toggle.client';
 
 export const dynamic = 'force-dynamic';
 
@@ -96,6 +102,11 @@ export default async function SeancePage({ params }: { params: { id: string } })
 
   const replays = (await replaysDesSeances([session.id])).get(session.id) ?? [];
   const aProjeter = await questionnairesProjetables(session.id);
+  // Suivi de chaque stagiaire, comme dans le CRM (29/11/2026) : le formateur
+  // voit en séance qui a émargé, rempli sa fiche, passé le test, répondu.
+  const stagiaires = await stagiairesDeLaSeance(admin as never, session.id);
+  const suivi = await loadSuiviStagiaires(session.id, stagiaires.map((x) => ({ id: x.id, dossierId: x.dossierId })), admin as never);
+  const evaluations = await chargerEvaluations(admin as never, [...suivi.parStagiaire.values()].map((x) => x.dossierId).filter((d): d is string => Boolean(d)));
   const contacts = await loadSessionContacts({
     id: session.id,
     organization_id: session.organization_id,
@@ -206,6 +217,63 @@ export default async function SeancePage({ params }: { params: { id: string } })
           </div>
         )}
       </section>
+
+      {stagiaires.length > 0 && (
+        <section className="rounded-xl border border-zinc-200/70 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 shadow-sm">
+          <div className="flex items-center gap-2 mb-1">
+            <span className="w-8 h-8 rounded-lg grid place-items-center shrink-0 bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
+              <Users className="w-4 h-4" />
+            </span>
+            <h2 className="text-[15px] font-medium text-zinc-900 dark:text-zinc-100">Suivi des stagiaires</h2>
+          </div>
+          <p className="text-[12px] text-zinc-600 dark:text-zinc-400 mb-2">
+            Émargement, fiche besoin, test de positionnement et questionnaires de chacun. En fin de formation, évaluez ses acquis objectif
+            par objectif et son résultat.
+          </p>
+          <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
+            {[...stagiaires]
+              .sort((a, b) => `${a.nom} ${a.prenom}`.localeCompare(`${b.nom} ${b.prenom}`, 'fr'))
+              .map((st) => {
+                const x = suivi.parStagiaire.get(st.id);
+                const dossierId = x?.dossierId ?? st.dossierId;
+                const acquis = evaluations.acquis(st.id, dossierId);
+                return (
+                  <li key={st.id} className="py-3 flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-[13px] font-medium text-zinc-900 dark:text-zinc-100">
+                        {st.prenom} {st.nom}
+                      </p>
+                      {x && (
+                        <SuiviPastilles
+                          suivi={x}
+                          avecAcquis={suivi.avecAcquis}
+                          learnerId={st.id}
+                          nom={`${st.prenom} ${st.nom}`.trim()}
+                          modeles={suivi.modeles}
+                          gerer={false}
+                          lienReponses={false}
+                        />
+                      )}
+                      {dossierId && acquis.length > 0 && (
+                        <AcquisDuStagiaire dossierId={dossierId} learnerId={st.id} sessionId={session.id} lignes={acquis} modifiable />
+                      )}
+                    </div>
+                    {dossierId && (
+                      <ResultatToggle
+                        dossierId={dossierId}
+                        learnerId={st.id}
+                        sessionId={session.id}
+                        initial={evaluations.resultat(st.id, dossierId)}
+                        modifiable
+                        avecAttestation={false}
+                      />
+                    )}
+                  </li>
+                );
+              })}
+          </ul>
+        </section>
+      )}
 
       <ContactList
         titre="Participants"

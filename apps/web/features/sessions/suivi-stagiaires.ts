@@ -45,6 +45,8 @@ export type SuiviStagiaire = {
 export async function loadSuiviStagiaires(
   sessionId: string,
   stagiaires: ReadonlyArray<{ id: string; dossierId: string | null }>,
+  /** L'espace formateur lit l'émargement en service role, après sa propre garde. */
+  clientEmargement?: Parameters<typeof loadSessionEmargement>[0],
 ): Promise<{
   parStagiaire: Map<string, SuiviStagiaire>;
   avecAcquis: boolean;
@@ -66,7 +68,7 @@ export async function loadSuiviStagiaires(
   const orgId = (seance as { organization_id: string } | null)?.organization_id ?? null;
   const satisfactionId = orgId ? (await modeleSatisfaction(supabaseAdmin() as never, orgId)).id : null;
   const [vue, { data, error }, { data: dataSans, error: errSans }, scores, scoresTest] = await Promise.all([
-    loadSessionEmargement(supabaseServer(), sessionId),
+    loadSessionEmargement(clientEmargement ?? supabaseServer(), sessionId),
     ids.length && dossierIds.length
       ? supabaseAdmin().schema('app').from('questionnaire_assignments').select(colonnes).in('dossier_id', dossierIds).in('recipient_learner_id', ids)
       : Promise.resolve({ data: [], error: null }),

@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { getCurrentMember } from '@/shared/lib/auth/current-member';
 import { can } from '@/shared/lib/auth/permissions';
 import { supabaseAdmin } from '@/shared/lib/supabase/admin';
-import { requireMyTrainerDossier } from '@/features/trainer-space/my-dossiers';
+import { formateurPeutEvaluer } from '@/features/sessions/formateur-de-la-seance';
 import { acquisSchema, type AcquisInput } from './acquis.schema';
 
 /**
@@ -18,7 +18,7 @@ export async function enregistrerAcquis(brut: AcquisInput): Promise<{ ok: true }
 
   const me = await getCurrentMember();
   const parLEquipe = Boolean(me && can(me.role, 'dossiers') === 'manage');
-  const parLeFormateur = parLEquipe ? false : (await requireMyTrainerDossier(p.data.dossierId)).ok;
+  const parLeFormateur = parLEquipe ? false : await formateurPeutEvaluer(p.data.dossierId, p.data.sessionId);
   if (!parLEquipe && !parLeFormateur) return { ok: false, error: 'Vous ne pouvez pas modifier ce dossier.' };
 
   const admin = supabaseAdmin();

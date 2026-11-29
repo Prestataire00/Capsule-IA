@@ -10,8 +10,7 @@ import { participantsResolus } from '@/features/sessions/participants-resolus';
 import { SuiviPastilles } from '@/features/sessions/ui/suivi-pastilles';
 import { canManageSection } from '@/shared/lib/auth/require-access';
 import { ResultatToggle } from '@/features/dossier/resultat/resultat-toggle.client';
-import { resultatDe } from '@/features/dossier/resultat/resultat';
-import { acquisDeLApprenant, acquisDesObjectifs } from '@/features/documents/acquis-objectifs';
+import { chargerEvaluations } from '@/features/sessions/evaluations-stagiaires';
 import { AcquisDuStagiaire } from '@/features/documents/acquis/acquis-du-stagiaire.client';
 import { supabaseAdmin } from '@/shared/lib/supabase/admin';
 
@@ -54,29 +53,10 @@ export default async function SessionLearnersTab({ params }: { params: { id: str
   const dossiersDesStagiaires = [
     ...new Set([...learners.map((l) => l.dossierId), ...[...parStagiaire.values()].map((x) => x.dossierId)].filter((d): d is string => Boolean(d))),
   ];
-  const { data: resultatsRows } = dossiersDesStagiaires.length
-    ? await supabaseAdmin()
-        .schema('app')
-        .from('dossiers')
-        .select('id, resultats, acquis_objectifs, acquis_par_apprenant, formation:formations(objectives)' as never)
-        .in('id', dossiersDesStagiaires)
-    : { data: [] };
-  type LigneEval = {
-    id: string;
-    resultats: unknown;
-    acquis_objectifs: unknown;
-    acquis_par_apprenant: unknown;
-    formation: { objectives: string[] | null } | Array<{ objectives: string[] | null }> | null;
-  };
-  const evalDe = new Map(((resultatsRows ?? []) as unknown as LigneEval[]).map((r) => [r.id, r]));
-  const resultat = (learnerId: string, dossierId: string | null) => (dossierId ? resultatDe(evalDe.get(dossierId)?.resultats, learnerId) : null);
+  const evaluations = await chargerEvaluations(supabaseAdmin() as never, dossiersDesStagiaires);
+  const resultat = evaluations.resultat;
   // Les acquis de chaque stagiaire, objectif par objectif (0236).
-  const acquisDe = (learnerId: string, dossierId: string | null) => {
-    const e = dossierId ? evalDe.get(dossierId) : undefined;
-    if (!e) return [];
-    const f = Array.isArray(e.formation) ? e.formation[0] : e.formation;
-    return acquisDesObjectifs(f?.objectives ?? [], e.acquis_objectifs, acquisDeLApprenant(e.acquis_par_apprenant, learnerId));
-  };
+  const acquisDe = evaluations.acquis;
 
   if (learners.length === 0 && directLearners.length === 0) {
     return (
