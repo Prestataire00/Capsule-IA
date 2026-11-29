@@ -27,8 +27,26 @@ export type PdfSignatureLine = {
   readonly captureMode?: string | null;
 };
 
+/** Une ligne du journal de traçabilité, en annexe (12/11 et 29/11/2026). */
+export type PdfJournalLine = {
+  readonly participant: string;
+  readonly role: string;
+  readonly entree: string;
+  readonly canal: string;
+  readonly attestePar: string;
+  readonly ip: string;
+  readonly appareil: string;
+  readonly empreinte: string;
+  readonly sortie: string;
+  readonly corrections: readonly string[];
+};
+
 export type AttendancePdfInput = {
   readonly sheetId: string;
+  /** Preuve de chaque signature : horodatage, canal, IP, appareil, empreinte, corrections. */
+  readonly journal?: readonly PdfJournalLine[];
+  /** Date de clôture de la feuille ; absente si elle est encore ouverte. */
+  readonly clotureeLe?: string | null;
   readonly halfDay: 'morning' | 'afternoon' | 'full' | 'evening';
   readonly dossierReference: string;
   readonly formationTitle: string;
@@ -112,6 +130,19 @@ function Cellule({ at, url }: { at: string | null | undefined; url: string | nul
   );
 }
 
+const JOURNAL_COLS: ReadonlyArray<{ cle: keyof PdfJournalLine; titre: string; largeur: string }> = [
+  { cle: 'participant', titre: 'Participant', largeur: '12%' },
+  { cle: 'role', titre: 'Rôle', largeur: '6%' },
+  { cle: 'entree', titre: 'Signature d’entrée', largeur: '10%' },
+  { cle: 'canal', titre: 'Canal', largeur: '12%' },
+  { cle: 'attestePar', titre: 'Attestée par', largeur: '8%' },
+  { cle: 'ip', titre: 'Adresse IP', largeur: '8%' },
+  { cle: 'appareil', titre: 'Appareil', largeur: '7%' },
+  { cle: 'empreinte', titre: 'Empreinte', largeur: '15%' },
+  { cle: 'sortie', titre: 'Sortie', largeur: '9%' },
+  { cle: 'corrections', titre: 'Corrections (quand · qui · quoi)', largeur: '13%' },
+];
+
 export const renderAttendancePdf = async (input: AttendancePdfInput): Promise<Buffer> => {
   const apprenants = input.lines.filter((l) => l.participantKind === 'learner');
   const presents = apprenants.filter((l) => l.status === 'present' || l.status === 'late').length;
@@ -186,12 +217,46 @@ export const renderAttendancePdf = async (input: AttendancePdfInput): Promise<Bu
           {presents > 1 ? 's' : ''} · {absents} absent{absents > 1 ? 's' : ''} · {excuses} excusé{excuses > 1 ? 's' : ''}
         </Text>
         <Text style={styles.footer}>
-          {input.organizationName} · Feuille clôturée le {dateLongue(new Date())} · Signatures horodatées, rattachées à l’appareil du
-          signataire, conservées par l’organisme · Preuve de présence par demi-journée
+          {input.organizationName} · {input.clotureeLe ? `Feuille clôturée le ${dateLongue(new Date(input.clotureeLe))}` : `Feuille ouverte, état au ${dateLongue(new Date())}`} ·
+          Signatures horodatées, rattachées à l’appareil du signataire, conservées par l’organisme · Preuve de présence par demi-journée ·
+          Journal de traçabilité en annexe
         </Text>
         <Text style={styles.footer}>{rgpdMention(null)}</Text>
         <Text style={styles.hash}>Feuille : {input.sheetId}</Text>
       </Page>
+      {input.journal && input.journal.length > 0 && (
+        <Page size="A4" orientation="landscape" style={styles.page}>
+          <Text style={{ fontSize: 12, color: '#4c1d95', marginBottom: 2 }}>Journal de traçabilité — {HALF_DAY[input.halfDay]}</Text>
+          <Text style={{ color: '#71717a', marginBottom: 8 }}>
+            {input.dossierReference} · {input.formationTitle} · Feuille {input.sheetId} · heures de Paris, à la seconde
+          </Text>
+          <View style={[styles.row, { backgroundColor: '#4c1d95' }]}>
+            {JOURNAL_COLS.map((c) => (
+              <Text key={c.titre} style={{ width: c.largeur, color: '#ffffff', fontSize: 7, padding: 3 }}>
+                {c.titre}
+              </Text>
+            ))}
+          </View>
+          {input.journal.map((l, i) => (
+            <View key={i} style={[styles.row, { borderBottomWidth: 0.5, borderBottomColor: '#e4e4e7' }]} wrap={false}>
+              {JOURNAL_COLS.map((c) => (
+                <Text key={c.titre} style={{ width: c.largeur, fontSize: c.cle === 'empreinte' ? 5.5 : 7, padding: 3, fontFamily: c.cle === 'empreinte' ? 'Courier' : 'Helvetica' }}>
+                  {c.cle === 'corrections'
+                    ? l.corrections.join('\n') || '—'
+                    : c.cle === 'empreinte'
+                      ? (l.empreinte.match(/.{1,32}/g) ?? []).join('\n') || '—'
+                      : (l[c.cle] as string) || '—'}
+                </Text>
+              ))}
+            </View>
+          ))}
+          <Text style={[styles.footer, { marginTop: 10 }]}>
+            Empreinte : code calculé sur la signature et ses données au moment de la signature ; il change si elles sont modifiées. Une présence
+            attestée par l’équipe n’a ni adresse IP ni empreinte : le nom de la personne qui l’a attestée en tient lieu. Les corrections sont tirées
+            du journal d’audit (avant/après), qui ne s’efface pas.
+          </Text>
+        </Page>
+      )}
     </Document>
   );
 
