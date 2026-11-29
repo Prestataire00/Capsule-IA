@@ -16,6 +16,8 @@ export function StatusSelect({ sessionId, status }: { sessionId: string; status:
   const router = useRouter();
   const [valeur, setValeur] = useState(status);
   const [erreur, setErreur] = useState<string | null>(null);
+  const [manques, setManques] = useState<readonly string[]>([]);
+  const [peutForcer, setPeutForcer] = useState(false);
   const [pending, start] = useTransition();
   const option = OPTIONS.find((o) => o.value === valeur) ?? OPTIONS[0]!;
 
@@ -31,12 +33,17 @@ export function StatusSelect({ sessionId, status }: { sessionId: string; status:
           const avant = valeur;
           setValeur(suivant);
           setErreur(null);
+          setManques([]);
           start(async () => {
             const r = await updateSessionStatus({ sessionId, status: suivant });
             if (r.ok) router.refresh();
             else {
               setValeur(avant);
               setErreur(r.error);
+              if ('manques' in r) {
+                setManques(r.manques);
+                setPeutForcer(r.peutForcer);
+              }
             }
           });
         }}
@@ -48,7 +55,39 @@ export function StatusSelect({ sessionId, status }: { sessionId: string; status:
           </option>
         ))}
       </select>
-      {erreur && <span role="alert" className="text-[12px] text-red-600 dark:text-red-400">{erreur}</span>}
+      {erreur && manques.length === 0 && <span role="alert" className="text-[12px] text-red-600 dark:text-red-400">{erreur}</span>}
+      {manques.length > 0 && (
+        <span role="alert" className="block mt-2 rounded-lg border border-amber-200 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/30 px-3 py-2 text-[12px] text-amber-900 dark:text-amber-200 max-w-xl">
+          <span className="block font-medium mb-1">{erreur}</span>
+          <ul className="list-disc pl-4 space-y-0.5">
+            {manques.map((m) => (
+              <li key={m}>{m}</li>
+            ))}
+          </ul>
+          {peutForcer && (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => {
+                const motif = window.prompt('Clôturer quand même ? Indiquez le motif (il sera noté sur la séance) :', '');
+                if (!motif?.trim()) return;
+                start(async () => {
+                  const r = await updateSessionStatus({ sessionId, status: 'done', forcerMotif: motif });
+                  if (r.ok) {
+                    setValeur('done');
+                    setManques([]);
+                    setErreur(null);
+                    router.refresh();
+                  } else setErreur(r.error);
+                });
+              }}
+              className="mt-2 text-[12px] underline text-amber-900 dark:text-amber-200 disabled:opacity-50"
+            >
+              Clôturer quand même (direction)
+            </button>
+          )}
+        </span>
+      )}
     </span>
   );
 }

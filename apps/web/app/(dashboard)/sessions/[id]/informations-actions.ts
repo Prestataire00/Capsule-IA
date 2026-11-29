@@ -14,6 +14,7 @@ import { organisationsQuiOntCoupe } from '@/features/emails/programmation-envois
 import { convoquerSeance, stagiairesDejaConvoques, type SeanceAConvoquer } from '@/features/sessions/convoquer-seance';
 import { moveEvent } from '@/shared/lib/integrations/google-calendar-client';
 import { agendaDeLEvenement, type ZoomMetadataMeet } from '@/features/sessions/visio';
+import { chargerConformiteFin } from '@/features/sessions/charger-conformite-fin';
 
 /**
  * Modification d'une séance depuis sa fiche (statut, capacité, tarif, notes).
@@ -37,15 +38,49 @@ async function garde(sessionId: string): Promise<{ ok: true; organizationId: str
 
 const statutSchema = z.enum(['planned', 'in_progress', 'done', 'cancelled']);
 
-export async function updateSessionStatus(input: { sessionId: string; status: string }): Promise<Result> {
+export type StatutResult = Result | { ok: false; error: string; manques: readonly string[]; peutForcer: boolean };
+
+/**
+ * La dernière séance d'un groupe ne passe en « Terminée » qu'une fois tout
+ * conforme — émargement réglé, satisfaction à chaud reçue, acquis évalués
+ * (29/11/2026). La direction peut passer outre, avec un motif écrit dans les
+ * notes de la séance.
+ */
+export async function updateSessionStatus(input: { sessionId: string; status: string; forcerMotif?: string }): Promise<StatutResult> {
   const statut = statutSchema.safeParse(input?.status);
   if (!statut.success) return { ok: false, error: 'Statut inconnu.' };
   const g = await garde(input.sessionId);
   if (!g.ok) return g;
+
+  let notesForcees: string | null = null;
+  if (statut.data === 'done') {
+    const c = await chargerConformiteFin(input.sessionId);
+    if (c && !c.conforme) {
+      const membre = await getCurrentMember();
+      const peutForcer = membre?.role === 'owner' || membre?.role === 'admin';
+      const motif = input.forcerMotif?.trim();
+      if (!peutForcer || !motif) {
+        return {
+          ok: false,
+          error: 'Dernière séance du groupe : tout n’est pas encore conforme pour la clôturer.',
+          manques: c.manques,
+          peutForcer,
+        };
+      }
+      const { data: avant } = await supabaseAdmin().schema('app').from('sessions').select('notes').eq('id', input.sessionId).maybeSingle();
+      const date = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' }).format(new Date());
+      notesForcees = [
+        (avant as { notes: string | null } | null)?.notes?.trim() || null,
+        `Clôturée le ${date} par ${membre?.fullName ?? 'la direction'} malgré : ${c.manques.join(' ')} Motif : ${motif.slice(0, 500)}`,
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+    }
+  }
   const { error } = await supabaseAdmin()
     .schema('app')
     .from('sessions')
-    .update({ status: statut.data } as never)
+    .update({ status: statut.data, ...(notesForcees ? { notes: notesForcees } : {}) } as never)
     .eq('id', input.sessionId)
     .eq('organization_id', g.organizationId);
   if (error) {

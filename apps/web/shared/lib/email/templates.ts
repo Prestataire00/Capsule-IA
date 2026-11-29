@@ -931,3 +931,57 @@ export function evaluationsFinFormateurEmail(d: {
   );
   return { subject, html };
 }
+
+// ────────────────────────────────────────────────────────────────
+// Dernier cours du groupe — rappel au formateur (29/11/2026)
+// ────────────────────────────────────────────────────────────────
+
+export type RappelFinFormateurData = {
+  orgName: string;
+  formationTitle: string;
+  quand: string;
+  /** Ce qui reste à faire, par stagiaire ; vide si tout est déjà en ordre. */
+  aFaire: ReadonlyArray<{ nom: string; aFaire: readonly string[] }>;
+  lienEspace: string | null;
+};
+
+/** Au début du dernier cours : ce qu'il faut boucler avant de partir, et pour qui. */
+export function rappelFinFormateurEmail(d: RappelFinFormateurData): { subject: string; html: string } {
+  const subject = `Dernier cours — ${d.formationTitle} : questionnaires et évaluations à boucler`;
+  const lignes = d.aFaire
+    .map(
+      (s) => `
+      <tr>
+        <td style="padding:8px 0; border-top:1px solid #f4f4f5; font-size:14px; color:#18181b; vertical-align:top;">${escapeHtml(s.nom)}</td>
+        <td style="padding:8px 0; border-top:1px solid #f4f4f5; font-size:13px; color:#b45309; text-align:right;">${s.aFaire.map(escapeHtml).join('<br>')}</td>
+      </tr>`,
+    )
+    .join('');
+  const html = wrapper(`
+    ${card(`
+      <p style="font-size:11px; text-transform:uppercase; letter-spacing:0.08em; color:#7c3aed; font-weight:600; margin:0 0 8px;">Dernier cours avec le groupe</p>
+      <h1 style="font-size:20px; font-weight:600; margin:0 0 12px;">${escapeHtml(d.formationTitle)}</h1>
+      <p style="font-size:14px; color:#52525b; margin:0 0 6px;">${escapeHtml(d.quand)}</p>
+      <p style="font-size:14px; color:#52525b; margin:0 0 16px;">
+        C’est la dernière séance : avant de terminer, pensez à
+      </p>
+      <ul style="font-size:14px; color:#18181b; margin:0 0 16px; padding-left:18px;">
+        <li>faire passer le <strong>questionnaire de satisfaction à chaud</strong> (QR code à projeter depuis votre espace) ;</li>
+        <li>vérifier que chacun a <strong>émargé</strong>, et signer vous-même la feuille ;</li>
+        <li><strong>évaluer les acquis</strong> de chaque stagiaire : Réussite ou Échec, et le détail par objectif si besoin.</li>
+      </ul>
+      <p style="font-size:13px; color:#52525b; margin:0 0 16px;">
+        La séance ne pourra être clôturée qu’une fois tout cela fait : les attestations de fin en dépendent.
+      </p>
+      ${
+        d.aFaire.length
+          ? `<p style="font-size:11px; text-transform:uppercase; letter-spacing:0.08em; color:#a1a1aa; font-weight:600; margin:0 0 4px;">À faire à cette heure</p>
+             <table style="width:100%; border-collapse:collapse; margin:0 0 16px;">${lignes}</table>`
+          : `<p style="font-size:13px; color:#047857; margin:0 0 16px;">Tout est déjà en ordre pour l’instant.</p>`
+      }
+      ${d.lienEspace ? `<div>${button(d.lienEspace, 'Ouvrir la séance dans mon espace')}</div>` : ''}
+      <p style="font-size:12px; color:#71717a; margin:16px 0 0;">${escapeHtml(d.orgName)}</p>
+    `)}
+  `);
+  return { subject, html };
+}

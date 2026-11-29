@@ -59,6 +59,8 @@ export const REGLABLES: Readonly<Record<string, Reglable>> = {
   lien_visio_entreprise: { coupable: true, delai: null },
   rappel_seance_48h: { coupable: true, delai: null },
   rappel_seance_2h: { coupable: true, delai: null },
+  // Au début du dernier cours d'un groupe, au formateur (29/11/2026).
+  rappel_fin_formateur: { coupable: true, delai: null },
   emargement_lien: { coupable: true, delai: null },
   attestation_demarrage: { coupable: true, delai: null },
   alerte_emargement: { coupable: true, delai: null },

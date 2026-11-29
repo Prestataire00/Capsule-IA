@@ -121,6 +121,15 @@ export const ENVOIS_AUTOMATIQUES: readonly EnvoiAutomatique[] = [
     obligatoire: null,
   },
   {
+    kind: 'rappel_fin_formateur',
+    nom: 'Dernier cours : rappel au formateur',
+    moment: 'pendant',
+    declencheur: 'Dans l’heure qui précède le dernier cours d’un groupe, ou pendant celui-ci.',
+    destinataires: 'Le formateur de la séance, avec ce qui reste à faire pour chaque stagiaire',
+    coupureKey: null,
+    obligatoire: 'Il rappelle au formateur ce que la clôture de la séance exige : satisfaction à chaud, émargement, évaluation des acquis.',
+  },
+  {
     kind: 'emargement_lien',
     nom: 'Lien d’émargement',
     moment: 'pendant',

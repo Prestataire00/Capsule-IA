@@ -9,6 +9,7 @@ import { alerterDirectionDossiersRecents } from '@/features/dossier/alerte-nouve
 import { avancerLesDossiers } from '@/features/dossier/avancer-les-dossiers';
 import { creerLesVisiosManquantes } from '@/features/sessions/visios-manquantes';
 import { envoyerEvaluationsAuxStagiaires, envoyerSatisfactionEntreprises, lancerEvaluationsDeFin } from '@/features/questionnaire/evaluations-de-fin';
+import { envoyerRappelsFinFormateur } from '@/features/sessions/rappel-fin-formateur';
 
 /**
  * Le statut des dossiers suit leurs séances (en cours, terminé). Les séances
@@ -33,7 +34,7 @@ async function tick() {
   const visios = await creerLesVisiosManquantes(sb);
   // La fiche besoin dès l'inscription (la veille, la relance ci-dessous).
   const fichesInscription = await envoyerFichesALInscription(sb);
-  const [rappels, fiches, satisfaction, nouveauxDossiers, evaluationsFin, evaluationsStagiaires, satisfactionEntreprise] = await Promise.all([
+  const [rappels, fiches, satisfaction, nouveauxDossiers, evaluationsFin, evaluationsStagiaires, satisfactionEntreprise, finFormateur] = await Promise.all([
     envoyerRappelsSeances(sb),
     envoyerFichesAvantSeance(sb),
     relancerReferentsSatisfaction(sb),
@@ -41,8 +42,9 @@ async function tick() {
     lancerEvaluationsDeFin(sb),
     envoyerEvaluationsAuxStagiaires(sb),
     envoyerSatisfactionEntreprises(sb),
+    envoyerRappelsFinFormateur(sb),
   ]);
-  return { avancement, visios, fichesInscription, rappels, fiches, satisfaction, nouveauxDossiers, evaluationsFin, evaluationsStagiaires, satisfactionEntreprise };
+  return { avancement, visios, fichesInscription, rappels, fiches, satisfaction, nouveauxDossiers, evaluationsFin, evaluationsStagiaires, satisfactionEntreprise, finFormateur };
 }
 
 export async function POST(req: Request) {
